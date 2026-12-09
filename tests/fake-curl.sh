@@ -18,7 +18,7 @@ while [ "$#" -gt 0 ]; do
 done
 if [ "$url" = 'https://eshop.giants-software.com/download.php' ]; then
     [ "${FAKE_FORM_FAIL:-false}" = false ] || exit 22
-    printf 'HTTP/1.1 302 Found\r\nLocation: https://cdn.giants-software.com/test/FarmingSimulator25_test_ESD.img\r\n\r\n' > "$headers"
+    printf 'HTTP/1.1 302 Found\r\nLocation: https://cdn16.giants-software.com/test/FarmingSimulator25_test_ESD.img\r\n\r\n' > "$headers"
 elif "$portal"; then
     [ "${FAKE_FAIL:-false}" = false ] || exit 22
     if [ "${FAKE_FORM:-false}" = true ]; then

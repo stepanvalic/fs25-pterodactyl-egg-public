@@ -145,11 +145,12 @@ if [ -z "$IMG_URL" ] && grep -q 'download-primary-form' "$PORTAL_HTML"; then
     fi
     IMG_URL=$(tr -d '\r' < "$HEADERS" | sed -n 's/^[Ll]ocation: *//p' | tail -n 1)
     rm -f "$FORM_BODY" "$HEADERS"
-    case "$IMG_URL" in
-        https://cdn.giants-software.com/*_ESD.img|https://cdn[0-9].giants-software.com/*_ESD.img)
-            (umask 077; printf '%s\n' "$IMG_URL" > "$STATE_DIR/image-url") ;;
-        *) err "GIANTS did not return a supported installer redirect; automatic retry blocked."; exit 1 ;;
-    esac
+    if [[ "$IMG_URL" =~ ^https://cdn[0-9]*\.giants-software\.com/[^[:space:]?#]+_ESD\.img$ ]]; then
+        (umask 077; printf '%s\n' "$IMG_URL" > "$STATE_DIR/image-url")
+    else
+        err "GIANTS did not return a supported installer redirect; automatic retry blocked."
+        exit 1
+    fi
 fi
 
 if [ -z "$IMG_URL" ]; then
