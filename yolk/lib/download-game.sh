@@ -112,6 +112,46 @@ rm -f "$BODY"   # serial no longer needed; drop it early
 # Base game: the Windows disc image (*_ESD.img). (*.dmg is the macOS build.)
 IMG_URL=$(grep -ioE 'https://cdn[0-9]*\.giants-software\.com/[^"]+_ESD\.img' "$PORTAL_HTML" | head -n1)
 
+# Current GIANTS pages use a POST form instead of embedding a CDN link. Submit
+# the Windows IMG form once, save the redirect, and reuse it for resumed transfers.
+if [ -z "$IMG_URL" ] && [ -f "$STATE_DIR/image-url" ]; then
+    IMG_URL=$(cat "$STATE_DIR/image-url")
+fi
+if [ -z "$IMG_URL" ] && grep -q 'download-primary-form' "$PORTAL_HTML"; then
+    if [ "$DLC_ONLY" -eq 1 ]; then
+        warn "The current portal DLC forms are not supported; upload DLC installers manually."
+        exit 0
+    fi
+    FORM_BODY="$(mktemp)"
+    HEADERS="$(mktemp)"
+    chmod 600 "$FORM_BODY" "$HEADERS"
+    if ! node "$(dirname "$0")/portal-form.mjs" "$PORTAL_HTML" "$FORM_BODY"; then
+        rm -f "$FORM_BODY" "$HEADERS"
+        err "Could not identify the Windows IMG download form."
+        exit 1
+    fi
+    if ! mkdir "$STATE_DIR/download-requested" 2>/dev/null; then
+        rm -f "$FORM_BODY" "$HEADERS"
+        err "Download form was already submitted without a saved redirect; no automatic retry."
+        exit 1
+    fi
+    log "Requesting the Windows installer from the GIANTS download form once..."
+    if ! curl -fsS --connect-timeout 20 --max-time 120 --max-filesize 1048576 \
+        -A "$UA" -e "$REFERER" --data "@$FORM_BODY" -D "$HEADERS" \
+        -o /dev/null "https://eshop.giants-software.com/download.php"; then
+        rm -f "$FORM_BODY" "$HEADERS"
+        err "Download form request failed; automatic retry blocked."
+        exit 1
+    fi
+    IMG_URL=$(tr -d '\r' < "$HEADERS" | sed -n 's/^[Ll]ocation: *//p' | tail -n 1)
+    rm -f "$FORM_BODY" "$HEADERS"
+    case "$IMG_URL" in
+        https://cdn.giants-software.com/*_ESD.img|https://cdn[0-9].giants-software.com/*_ESD.img)
+            (umask 077; printf '%s\n' "$IMG_URL" > "$STATE_DIR/image-url") ;;
+        *) err "GIANTS did not return a supported installer redirect; automatic retry blocked."; exit 1 ;;
+    esac
+fi
+
 if [ -z "$IMG_URL" ]; then
     if [ "$DLC_ONLY" -eq 1 ]; then
         # No links at all means the serial was not accepted. Not fatal here —
@@ -203,6 +243,9 @@ case "${DOWNLOAD_DLC:-false}" in
     *)
         # Windows DLC installers are the *.exe links (skip *.dmg = macOS).
         mapfile -t DLC_URLS < <(grep -ioE 'https://cdn[0-9]*\.giants-software\.com/[^"]+\.exe' "$PORTAL_HTML" | sort -u)
+        if [ "${#DLC_URLS[@]}" -eq 0 ] && grep -q 'download-primary-form' "$PORTAL_HTML"; then
+            warn "The current portal DLC forms are not supported; upload DLC installers manually."
+        fi
         if [ "${#DLC_URLS[@]}" -gt 0 ]; then
             log "Found ${#DLC_URLS[@]} DLC download(s)."
             for url in "${DLC_URLS[@]}"; do

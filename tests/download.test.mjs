@@ -76,3 +76,21 @@ test('finished latest release is not downloaded again when DLCs are enabled', t 
   assert.match(again.stdout, /already downloaded/);
   assert.equal(calls(env), 3);
 });
+
+test('current portal form is submitted once and resumes using its cached redirect', t => {
+  const {env} = fixture(t);
+  env.FAKE_FORM = 'true';
+  assert.notEqual(run({...env, FAKE_TRANSFER_FAIL: 'true'}).status, 0);
+  assert.equal(calls(env), 4);
+  const retry = run({...env, GAME_SERIAL: ''});
+  assert.equal(retry.status, 0, retry.stderr + retry.stdout);
+  assert.equal(calls(env), 6);
+});
+test('failed download form submission is not repeated', t => {
+  const {env} = fixture(t);
+  env.FAKE_FORM = 'true';
+  assert.notEqual(run({...env, FAKE_FORM_FAIL: 'true'}).status, 0);
+  assert.equal(calls(env), 2);
+  assert.notEqual(run(env).status, 0);
+  assert.equal(calls(env), 2);
+});
